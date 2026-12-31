@@ -1,5 +1,6 @@
 //! Resolve captured HID++ inputs against the active per-device plan.
 
+mod notches;
 mod wheel;
 
 use std::collections::{HashMap, HashSet};
@@ -13,11 +14,13 @@ use openlogi_hid::CapturedInput;
 use openlogi_hid::thumbwheel::WheelResolution;
 use tracing::debug;
 
+use self::notches::NotchCounter;
 use self::wheel::{ScrollScale, WheelAccumulators, WheelOutput, WheelRotation};
 use super::GestureOutputs;
 use crate::capture_plan::DispatchPlan;
 use crate::runtime::hook::SharedHookMaps;
 use crate::runtime::{HidppSessionId, PointerPress, PressToken};
+use crate::wheel_zoom::{self, StepPace, WheelKeys, ZoomStep};
 
 /// A binding or sensitivity update clears accumulated state without cycling an
 /// unchanged HID++ diversion.
@@ -98,6 +101,8 @@ pub(super) struct InputDispatcher {
     wheels: SessionWheels,
     held_presses: HeldPresses,
     shift_held: HeldShift,
+    zoom_notches: HashMap<HidppSessionId, NotchCounter>,
+    zoom_pace: StepPace,
 }
 
 impl InputDispatcher {
@@ -108,6 +113,8 @@ impl InputDispatcher {
             wheels: SessionWheels::default(),
             held_presses: HeldPresses::default(),
             shift_held: HeldShift::default(),
+            zoom_notches: HashMap::new(),
+            zoom_pace: StepPace::default(),
         }
     }
 
@@ -120,6 +127,7 @@ impl InputDispatcher {
         self.outputs.cancel_session(session);
         self.wheels.cancel_session(session);
         self.held_presses.cancel_session(session);
+        self.zoom_notches.remove(session);
         self.shift_held.0.remove(session);
         self.publish_shift(session);
     }
@@ -187,6 +195,7 @@ impl InputDispatcher {
         session: &HidppSessionId,
         plan: &DispatchPlan,
         input: CapturedInput,
+        arrived: Instant,
     ) {
         let key = session.device_key();
         match input {
@@ -258,20 +267,51 @@ impl InputDispatcher {
                 delta,
                 per_notch,
             } => self.dispatch_held_wheel(session, plan, button, delta, per_notch),
-            CapturedInput::MainWheel { delta, per_notch } => self.outputs.post_main_wheel_scroll(
-                session,
-                main_wheel_scroll(
-                    delta,
-                    per_notch,
-                    plan.invert_wheel,
-                    openlogi_inject::natural_scrolling(),
-                ),
-                plan.momentum.resolve(),
-            ),
+            CapturedInput::MainWheel { delta, per_notch } => {
+                self.dispatch_main_wheel(session, plan, delta, per_notch, arrived);
+            }
             CapturedInput::Interrupted => self.cancel_session(session),
             CapturedInput::HostModeEntered => self.outputs.actions.host_mode_entered(key),
             CapturedInput::ButtonDiverted(_) => {
                 unreachable!("the session's forwarder records diverted buttons instead")
+            }
+        }
+    }
+
+    fn dispatch_main_wheel(
+        &mut self,
+        session: &HidppSessionId,
+        plan: &DispatchPlan,
+        delta: i16,
+        per_notch: NonZeroU8,
+        arrived: Instant,
+    ) {
+        let natural = openlogi_inject::natural_scrolling();
+        let notches = self.zoom_notches.entry(session.clone()).or_default();
+        let Some(zoom) = wheel_zoom::engaged(plan.wheel_zoom, WheelKeys::now()) else {
+            notches.reset();
+            self.outputs.post_main_wheel_scroll(
+                session,
+                main_wheel_scroll(delta, per_notch, plan.invert_wheel, natural),
+                plan.momentum.resolve(),
+            );
+            return;
+        };
+        // A glide still running from before the modifier went down would
+        // keep scrolling under the zoom.
+        self.outputs.scroll.cancel_hidpp_session(session);
+        let notches = notches.add(delta, per_notch);
+        // Its notches share the report's sign, so they go the way it scrolls.
+        let scroll = main_wheel_scroll(delta, per_notch, plan.invert_wheel, natural);
+        let step = ZoomStep::of_notch(zoom, scroll.y() > 0.0);
+        for _ in 0..notches.unsigned_abs() {
+            if self.zoom_pace.admit(arrived) {
+                debug!(
+                    key = session.device_key(),
+                    ?step,
+                    "modifier + main wheel → zoom"
+                );
+                step.tap();
             }
         }
     }

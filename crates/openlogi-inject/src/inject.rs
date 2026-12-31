@@ -22,7 +22,10 @@ use openlogi_core::scroll::ScrollDelta;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
-pub use macos::{VirtualKeyboard, is_virtual_keyboard_product, zoom_gesture_engaged_by};
+pub use macos::{
+    VirtualKeyboard, is_virtual_keyboard_product, zoom_gesture_engaged_by,
+    zoom_gesture_engaged_while,
+};
 
 #[cfg(any(target_os = "macos", test))]
 mod space_switch;
@@ -433,6 +436,21 @@ pub fn execute(action: &Action) {
                 action = action.label(),
                 "execute unsupported on this platform"
             );
+        }
+    }
+}
+
+/// Tap `combo` for a user who is holding a modifier, leaving every modifier as
+/// the user holds it: only the key itself is pressed, carrying `combo`'s
+/// modifiers as flags, and only the frontmost app receives it. Other platforms
+/// press the whole chord, as [`execute`] would.
+pub fn tap_under_held_modifiers(combo: &KeyCombo) {
+    cfg_select! {
+        target_os = "macos" => {
+            macos::tap_under_held_modifiers(combo);
+        }
+        _ => {
+            execute(&Action::CustomShortcut(combo.clone()));
         }
     }
 }

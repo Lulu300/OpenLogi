@@ -255,7 +255,8 @@ fn find_item(
     })
 }
 
-fn frontmost_pid() -> Option<i32> {
+/// The frontmost app's process, read under the caller's autorelease pool.
+pub(super) fn frontmost_pid() -> Option<i32> {
     Some(
         NSWorkspace::sharedWorkspace()
             .frontmostApplication()?

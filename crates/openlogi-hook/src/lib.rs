@@ -47,7 +47,9 @@ pub use pointer::{
 };
 
 mod probe;
-pub use probe::{DesktopPoint, DisplayBounds, PointerProbe, PointerState, WarpError};
+pub use probe::{
+    DesktopPoint, DisplayBounds, PointerProbe, PointerState, WarpError, held_modifiers,
+};
 
 /// Widened from [`openlogi_core::hid::LOGITECH_VENDOR_ID`] because the hook's
 /// identity sources (IOKit, evdev) hand it back as a `u32`.

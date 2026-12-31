@@ -28,6 +28,7 @@ mod per_device;
 mod revision;
 mod settings;
 mod wheel_hold;
+mod wheel_zoom;
 
 // Stacked, not `all(test, …)`: clippy reads the combined form as a test
 // outside a test module and withdraws the `unwrap`/`expect` exemption.
@@ -60,6 +61,7 @@ pub use settings::{
     SMARTSHIFT_MIN_AUTO_DISENGAGE, ScrollResolution, SmartShift, ThumbwheelSensitivity, UiScale,
     VerticalScrollSensitivity, WheelMode,
 };
+pub use wheel_zoom::{WheelZoom, WheelZoomParams, ZoomModifier};
 
 use crate::app::AppAliases;
 use crate::binding::Action;
@@ -75,9 +77,9 @@ use crate::binding::{Binding, ButtonId, GestureDirection};
 /// `config/migrate.rs` holds the migrations. The note below covers the current
 /// version only; git history has the earlier ones.
 ///
-/// v11 adds the `[flow]` section for cross-machine device handoff. A file
-/// without it loads as disabled Flow.
-pub const SCHEMA_VERSION: u32 = 11;
+/// v12 adds the per-device [`DeviceConfig::wheel_zoom`] table. A file without
+/// it keeps the wheel scrolling under every modifier.
+pub const SCHEMA_VERSION: u32 = 12;
 
 /// Top-level config document.
 #[derive(Debug, Clone, Serialize, Deserialize)]

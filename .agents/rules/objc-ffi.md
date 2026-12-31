@@ -353,14 +353,16 @@ temporaries. The call sites that keep an explicit
   internal autoreleased temporaries are drained as well. The Secure Event
   Input app read names its app through the same conversion, on the
   secure-input watcher thread, under its own pool.
-- `openlogi-inject`'s `SyntheticEvent` posting — the scroll and action workers, where
-  `CGEventPost` autoreleases a copy of the event's data on every call (#2893).
+- `openlogi-inject`'s `SyntheticEvent` posting — the scroll and action workers, and
+  the HID++ dispatch thread for the wheel-zoom tap, where `CGEventPost`
+  autoreleases a copy of the event's data on every call (#2893).
 - `openlogi-inject`'s `post_media_key` — the hook/gesture dispatch threads, where
   both the `NSEvent` creation and the `CGEvent` getter autorelease temporaries.
 - `openlogi-inject`'s `ax_browser_navigate` — the action worker, where `to_str`
   borrows the current frontmost app's bundle id while validating the captured
   Safari process.
-- `openlogi-inject`'s menu-shortcut press — the action worker, where the
+- `openlogi-inject`'s menu-shortcut press and wheel-zoom tap — the action
+  worker, and for the tap the HID++ dispatch thread too, where the
   `NSWorkspace` frontmost-app reads autorelease temporaries.
 - `openlogi-inject`'s wheel-event zoom check — the scroll worker and hook
   threads, where the `NSUserDefaults` suite read autoreleases temporaries.

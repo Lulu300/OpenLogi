@@ -12,6 +12,7 @@ use super::settings::{
     Lighting, MomentumScrolling, OnboardMemory, ScrollResolution, SmartShift,
     ThumbwheelSensitivity, deserialize_gesture_owner,
 };
+use super::wheel_zoom::WheelZoom;
 use crate::binding::{
     Action, ActionRingConfig, Binding, ButtonId, GKeyProfile, GestureDirection, KeypadPage,
 };
@@ -285,6 +286,9 @@ pub struct DeviceConfig {
     /// Accessibility access); otherwise the wheel stays native.
     #[serde(default, skip_serializing_if = "is_false")]
     pub smooth_wheel: bool,
+    /// `None` keeps the wheel scrolling under every modifier.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wheel_zoom: Option<WheelZoom>,
     /// `None` falls back to the app-wide
     /// [`AppSettings::momentum_scrolling`](crate::config::AppSettings::momentum_scrolling).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -433,6 +437,7 @@ impl Default for DeviceConfig {
             invert_scroll: false,
             scroll_resolution: None,
             smooth_wheel: false,
+            wheel_zoom: None,
             momentum_scrolling: None,
             host_switch_targets: Vec::new(),
             fn_lock: None,
@@ -583,6 +588,8 @@ struct RawDeviceConfig {
     #[serde(default)]
     smooth_wheel: bool,
     #[serde(default)]
+    wheel_zoom: Option<WheelZoom>,
+    #[serde(default)]
     momentum_scrolling: Option<MomentumScrolling>,
     #[serde(default)]
     host_switch_targets: Vec<String>,
@@ -668,6 +675,7 @@ impl From<RawDeviceConfig> for DeviceConfig {
             invert_scroll: raw.invert_scroll,
             scroll_resolution: raw.scroll_resolution,
             smooth_wheel: raw.smooth_wheel,
+            wheel_zoom: raw.wheel_zoom,
             momentum_scrolling: raw.momentum_scrolling,
             host_switch_targets: raw.host_switch_targets,
             fn_lock: raw.fn_lock,
