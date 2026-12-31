@@ -251,10 +251,15 @@ impl ScrollInputHandle {
     }
 
     /// Never animated, whatever the smoothing setting: only the sensitivity
-    /// applies.
+    /// applies. A tick let through still stops the hook's animation, whose
+    /// frames would otherwise arrive under the modifier.
     #[must_use]
     pub(crate) fn try_hook_scroll_unanimated(&self, delta: ScrollDelta) -> bool {
-        self.try_hook_wheel(delta, false)
+        let queued = self.try_hook_wheel(delta, false);
+        if !queued {
+            self.cancel_hook_source();
+        }
+        queued
     }
 
     fn try_hook_wheel(&self, delta: ScrollDelta, animate: bool) -> bool {
@@ -705,13 +710,20 @@ mod tests {
         assert_eq!(queued.impulse, WheelDelta { x: 2.0, y: 1.0 });
         assert!(matches!(queued.output, ScrollOutputMode::Direct));
 
-        let (unscaled, _commands, _controls) = standalone_input(
+        let (unscaled, commands, _controls) = standalone_input(
             1,
             preferences(true, u8::from(VerticalScrollSensitivity::DEFAULT)),
         );
         assert!(
             !unscaled.try_hook_scroll_unanimated(ScrollDelta::wheel_ticks(0.0, 1.0)),
             "an unscaled tick passes through"
+        );
+        assert!(
+            matches!(
+                commands.try_recv(),
+                Ok(ScrollCommand::CancelSource(source)) if source == ScrollSource::current_hook()
+            ),
+            "the hook's earlier animation stops"
         );
     }
 
